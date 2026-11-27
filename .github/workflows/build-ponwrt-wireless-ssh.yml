@@ -1,0 +1,77 @@
+name: Build PonWrt (AN7581) with SSH
+
+on:
+  workflow_dispatch:
+    inputs:
+      ssh_mode:
+        description: 'Enable SSH for menuconfig & files customization'
+        required: true
+        default: true
+        type: boolean
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout PonWrt
+        uses: actions/checkout@v4
+
+      - name: Free Disk Space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force || true
+          df -h
+
+      - name: Install Build Dependencies
+        run: |
+          sudo bash -c 'bash <(curl -s https://build-scripts.immortalwrt.org/init_build_environment.sh)'
+
+      - name: Update & Install Feeds
+        run: |
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      - name: Load AN7581 Base Config
+        run: |
+          cp configs/an7581.config .config
+          make defconfig
+
+      - name: SSH Connection to Actions (Configure & Customize)
+        if: ${{ github.event.inputs.ssh_mode == 'true' }}
+        uses: mxschmitt/action-tmate@v3
+        with:
+          limit-access-to-actor: true
+
+      - name: Download Packages
+        run: |
+          make defconfig
+          make download -j8
+          find dl -size -1024c -exec ls -l {} \;
+          find dl -size -1024c -exec rm -f {} \;
+
+      - name: Compile Firmware
+        run: |
+          make -j$(nproc) || make -j1 V=s
+
+      - name: Organize Artifacts
+        run: |
+          mkdir -p artifact_firmware artifact_packages
+          cp -a bin/targets/airoha/an7581/* artifact_firmware/
+          rm -rf artifact_firmware/packages
+          cp -a bin/targets/airoha/an7581/packages/* artifact_packages/
+          cp .config artifact_firmware/ponwrt-an7581.config
+
+      - name: Upload Firmware & Config
+        uses: actions/upload-artifact@v4
+        with:
+          name: ponwrt-an7581-firmware
+          path: artifact_firmware/
+          retention-days: 14
+
+      - name: Upload Local Packages (Backup for apk)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ponwrt-an7581-packages
+          path: artifact_packages/
+          retention-days: 14
