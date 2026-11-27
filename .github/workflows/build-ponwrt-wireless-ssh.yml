@@ -11,7 +11,7 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout PonWrt
@@ -40,6 +40,8 @@ jobs:
       - name: SSH Connection to Actions (Upterm)
         if: ${{ github.event.inputs.ssh_mode == 'true' }}
         uses: owenthereal/action-upterm@v1
+        with:
+          wait-timeout-minutes: 15
 
       - name: Download Packages
         run: |
