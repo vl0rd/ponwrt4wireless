@@ -37,11 +37,11 @@ jobs:
           cp configs/an7581.config .config
           make defconfig
 
-      - name: SSH Connection to Actions (Configure & Customize)
+      - name: SSH Connection to Actions (Upterm)
         if: ${{ github.event.inputs.ssh_mode == 'true' }}
-        uses: mxschmitt/action-tmate@v3
+        uses: owenthereal/action-upterm@v1
         with:
-          limit-access-to-actor: true
+          wait-timeout-minutes: 10
 
       - name: Download Packages
         run: |
