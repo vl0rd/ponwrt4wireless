@@ -40,8 +40,6 @@ jobs:
       - name: SSH Connection to Actions (Upterm)
         if: ${{ github.event.inputs.ssh_mode == 'true' }}
         uses: owenthereal/action-upterm@v1
-        with:
-          wait-timeout-minutes: 10
 
       - name: Download Packages
         run: |
