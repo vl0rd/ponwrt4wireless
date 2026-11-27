@@ -41,7 +41,7 @@ jobs:
         if: ${{ github.event.inputs.ssh_mode == 'true' }}
         uses: owenthereal/action-upterm@v1
         with:
-          wait-timeout-minutes: 15
+          wait-timeout-minutes: 30
 
       - name: Download Packages
         run: |
