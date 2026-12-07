@@ -47,7 +47,10 @@ jobs:
 
       - name: Load AN7581 Base Config
         run: |
-          cp configs/ponwrt4wireless.config .config
+          cp configs/an7581.config .config
+          if [ -f "ponwrt4wireless.config" ]; then
+            cat ponwrt4wireless.config >> .config
+          fi
           make defconfig
 
       - name: SSH Connection to Actions (Upterm)
