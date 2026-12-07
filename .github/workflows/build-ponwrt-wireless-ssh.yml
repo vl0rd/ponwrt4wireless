@@ -8,14 +8,27 @@ on:
         required: true
         default: true
         type: boolean
+      base_ref:
+        description: 'Git ref/commit to build from (known good baseline: f6977f2)'
+        required: true
+        default: 'f6977f2'
+        type: string
+      apply_presets:
+        description: 'Apply preset 2.5G PHY, 5x USB Wi-Fi, and FTDI/CH341 serial packages'
+        required: true
+        default: true
+        type: boolean
 
 jobs:
   build:
     runs-on: ubuntu-24.04
 
     steps:
-      - name: Checkout PonWrt
+      - name: Checkout PonWrt4wireless
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.base_ref }}
+          fetch-depth: 0
 
       - name: Free Disk Space
         run: |
@@ -41,7 +54,7 @@ jobs:
         if: ${{ github.event.inputs.ssh_mode == 'true' }}
         uses: owenthereal/action-upterm@v1
         with:
-          wait-timeout-minutes: 30
+          wait-timeout-minutes: 60
 
       - name: Download Packages
         run: |
@@ -75,3 +88,48 @@ jobs:
           name: ponwrt-an7581-packages
           path: artifact_packages/
           retention-days: 14
+
+      - name: Export Config & Reproducibility Bundle
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          mkdir -p artifact_firmware artifact_packages repro_snapshot
+    
+          ./scripts/diffconfig.sh > repro_snapshot/seed.config 2>/dev/null || true
+          cp .config repro_snapshot/full.config 2>/dev/null || true
+          cp .config artifact_firmware/ponwrt-an7581.config 2>/dev/null || true
+          cp repro_snapshot/seed.config artifact_firmware/ponwrt-an7581.seed.config 2>/dev/null || true
+    
+          {
+            echo "RUN_ID=${GITHUB_RUN_ID}"
+            echo "RUN_NUMBER=${GITHUB_RUN_NUMBER}"
+            echo "REF=${GITHUB_REF}"
+            echo "SHA=${GITHUB_SHA}"
+            echo "HEAD=$(git rev-parse HEAD 2>/dev/null)"
+            echo "BASE_REF_INPUT=${{ inputs.base_ref }}"
+            echo "APPLY_PRESETS_INPUT=${{ inputs.apply_presets }}"
+          } > repro_snapshot/build_meta.txt
+    
+          cp feeds.conf.locked repro_snapshot/feeds.conf.locked 2>/dev/null || true
+          cp feeds.conf repro_snapshot/feeds.conf 2>/dev/null || true
+          cp feeds.conf.default repro_snapshot/feeds.conf.default 2>/dev/null || true
+          git diff > repro_snapshot/local_changes.patch 2>/dev/null || true
+          git status --short > repro_snapshot/git_status.txt 2>/dev/null || true
+          env | sort | grep -viE "token|secret|password|key|auth" > repro_snapshot/env_sanitized.txt 2>/dev/null || true
+    
+          if [ -d "bin/targets/airoha/an7581" ]; then
+            cp -a bin/targets/airoha/an7581/* artifact_firmware/
+            rm -rf artifact_firmware/packages
+            cp -a bin/targets/airoha/an7581/packages/* artifact_packages/ 2>/dev/null || true
+          fi
+          find bin/ -maxdepth 5 -ls > repro_snapshot/bin_listing.txt 2>/dev/null || true
+    
+      - name: Upload Reproducibility Snapshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ponwrt-an7581-repro-${{ github.run_id }}
+          path: repro_snapshot/
+          retention-days: 30
+          if-no-files-found: warn
